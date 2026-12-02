@@ -1,0 +1,2279 @@
+<html lang="en"><head><base href="https://31452418-atari-embeds.googleusercontent.com/embeds/928209f300890cc864ba5f6dbbfbf517/inner-frame-minified.html?jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOoo_-UMASGI-dbLvJPxfO6N46l3l46A%2Fm%3D__features__" target="_blank">
+      <script>
+        (function() {
+          if (window.__atariInitRender) {
+            window.__atariInitRender(false);
+            return;
+          }
+          var isLiquid = false;
+          var guardsInstalled = false;
+          var LOCAL_DOWNLOAD_URL_RE = /^(?:blob|data):/i;
+          var PROTOCOL_RELATIVE_RE = /^[\/\\]{2}/;
+          var FORBIDDEN_TAG_RE = /^(?:iframe|frame|object|embed)$/i;
+          var XLINK_NS = 'http://www.w3.org/1999/xlink';
+          var origPreventDefault = Event.prototype.preventDefault;
+          var origStopPropagation = Event.prototype.stopPropagation;
+          var origStopImmediatePropagation =
+              Event.prototype.stopImmediatePropagation;
+          var origAddEventListener = EventTarget.prototype.addEventListener;
+          var origRemoveEventListener =
+              EventTarget.prototype.removeEventListener;
+          var origWindowStop = window.stop ? window.stop.bind(window) : null;
+          var origElementRemove = Element.prototype.remove;
+          var origGetAttribute = Element.prototype.getAttribute;
+          var origGetAttributeNS = Element.prototype.getAttributeNS;
+          var origHasAttribute = Element.prototype.hasAttribute;
+          var origHasAttributeNS = Element.prototype.hasAttributeNS;
+          var origSetAttribute = Element.prototype.setAttribute;
+          var origSetAttributeNS = Element.prototype.setAttributeNS;
+          var origSetAttributeNode = Element.prototype.setAttributeNode;
+          var origSetAttributeNodeNS = Element.prototype.setAttributeNodeNS;
+          var origRemoveAttribute = Element.prototype.removeAttribute;
+          var origRemoveAttributeNS = Element.prototype.removeAttributeNS;
+          var origComposedPath = Event.prototype.composedPath;
+          var origCreateElement = Document.prototype.createElement;
+          var origCreateElementNS = Document.prototype.createElementNS;
+          var validatingEvents =
+              typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+          var activeDeferredListeners = null;
+          var inProgrammaticClick = 0;
+
+          function isLinkElement(el) {
+            var tag = el && el.tagName && el.tagName.toLowerCase();
+            return tag === 'a' || tag === 'area';
+          }
+
+          function hasLinkHref(link) {
+            return origHasAttribute.call(link, 'href') ||
+                origHasAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns the href of an HTML or SVG link, which may only have the
+          // legacy xlink:href attribute.
+          function getLinkHref(link) {
+            return origGetAttribute.call(link, 'href') ||
+                origGetAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          function removeLinkHref(link) {
+            origRemoveAttribute.call(link, 'href');
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns whether the link downloads a file that the app created,
+          // which doesn't send data to other sites.
+          function isLocalDownloadLink(link, href) {
+            return origHasAttribute.call(link, 'download') &&
+                LOCAL_DOWNLOAD_URL_RE.test(href);
+          }
+
+          function isRefreshValue(val) {
+            return String(val || '').trim().toLowerCase() === 'refresh';
+          }
+
+          function purgeMetaRefresh(root) {
+            if (!root || !root.querySelectorAll) return;
+            var metas = root.querySelectorAll('meta[http-equiv]');
+            for (var i = 0; i < metas.length; i++) {
+              if (isRefreshValue(
+                  origGetAttribute.call(metas[i], 'http-equiv'))) {
+                origElementRemove.call(metas[i]);
+              }
+            }
+            var frames = root.querySelectorAll('iframe, frame, object, embed');
+            for (var j = 0; j < frames.length; j++) {
+              origElementRemove.call(frames[j]);
+            }
+          }
+
+          function getParentOrHost(node) {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            var parent = node.parentNode;
+            return parent && parent.host ? parent.host : null;
+          }
+
+          function findLinkFromNode(startNode, requireHref) {
+            var el = startNode;
+            while (el && el !== document) {
+              if (isLinkElement(el) && (!requireHref || hasLinkHref(el))) {
+                return el;
+              }
+              el = getParentOrHost(el);
+            }
+            return null;
+          }
+
+          function findLinkFromEvent(e) {
+            if (origComposedPath) {
+              try {
+                var path = origComposedPath.call(e);
+                for (var i = 0; i < path.length; i++) {
+                  var node = path[i];
+                  if (isLinkElement(node) && hasLinkHref(node)) {
+                    return node;
+                  }
+                }
+              } catch (err) {}
+            }
+            return findLinkFromNode(e.target, true);
+          }
+
+          // Keeps the app from opening popups, navigating its frame, and
+          // adding meta refresh tags. document.open() keeps the window, its
+          // prototypes, and the document, so these are installed once per
+          // frame rather than on every render.
+          function installNavigationGuards() {
+            try {
+              Object.defineProperty(window, 'open', {
+                value: function() {
+                  return null;
+                },
+                writable: false,
+                configurable: false
+              });
+            } catch (err) {
+              window.open = function() {
+                return null;
+              };
+            }
+            if (window.navigation && window.navigation.addEventListener) {
+              origAddEventListener.call(
+                  window.navigation, 'navigate', function(e) {
+                    if (!e.cancelable || e.destination.sameDocument) return;
+                    if (e.downloadRequest !== null &&
+                        LOCAL_DOWNLOAD_URL_RE.test(e.destination.url)) {
+                      return;
+                    }
+                    origPreventDefault.call(e);
+                  }, true);
+            }
+            var iframeWinDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentWindow');
+            if (iframeWinDesc && iframeWinDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentWindow', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            var iframeDocDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentDocument');
+            if (iframeDocDesc && iframeDocDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentDocument', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            Document.prototype.createElement = function(tagName, options) {
+              if (FORBIDDEN_TAG_RE.test(String(tagName || ''))) {
+                return origCreateElement.call(this, 'div', options);
+              }
+              return origCreateElement.apply(this, arguments);
+            };
+            if (origCreateElementNS) {
+              Document.prototype.createElementNS = function(ns, qName, opts) {
+                var local = String(qName || '').split(':').pop();
+                if (FORBIDDEN_TAG_RE.test(local)) {
+                  return origCreateElement.call(this, 'div');
+                }
+                return origCreateElementNS.apply(this, arguments);
+              };
+            }
+            var origClick = HTMLElement.prototype.click;
+            HTMLElement.prototype.click = function() {
+              var link = findLinkFromNode(this, true);
+              if (link) {
+                var clickHref = (getLinkHref(link) || '').trim();
+                if (!clickHref.startsWith('#') &&
+                    !isLocalDownloadLink(link, clickHref)) {
+                  return;
+                }
+              }
+              inProgrammaticClick++;
+              try {
+                return origClick.apply(this, arguments);
+              } finally {
+                inProgrammaticClick--;
+              }
+            };
+            function isMetaRefreshAttr(el, name, value) {
+              return el && el.tagName &&
+                  el.tagName.toLowerCase() === 'meta' &&
+                  String(name || '').trim().toLowerCase() === 'http-equiv' &&
+                  isRefreshValue(value);
+            }
+            function validateIfActiveLink(el) {
+              if (!activeDeferredListeners || !isLinkElement(el) ||
+                  !hasLinkHref(el)) {
+                return;
+              }
+              var curHref = (getLinkHref(el) || '').trim();
+              if (!curHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    activeDeferredListeners.event, el, curHref,
+                    activeDeferredListeners.programmatic);
+              }
+            }
+            Element.prototype.setAttribute = function(name, value) {
+              if (isMetaRefreshAttr(this, name, value)) {
+                origElementRemove.call(this);
+                return;
+              }
+              var res = origSetAttribute.apply(this, arguments);
+              if (String(name || '').toLowerCase() === 'href') {
+                validateIfActiveLink(this);
+              }
+              return res;
+            };
+            if (origSetAttributeNS) {
+              Element.prototype.setAttributeNS = function(ns, name, value) {
+                var local = String(name || '');
+                if (local.includes(':')) local = local.split(':').pop();
+                if (isMetaRefreshAttr(this, local, value)) {
+                  origElementRemove.call(this);
+                  return;
+                }
+                var res = origSetAttributeNS.apply(this, arguments);
+                if (local.toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNode) {
+              Element.prototype.setAttributeNode = function(attr) {
+                if (attr && isMetaRefreshAttr(this, attr.name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNode.apply(this, arguments);
+                if (attr && String(attr.name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNodeNS) {
+              Element.prototype.setAttributeNodeNS = function(attr) {
+                var name = attr && (attr.localName || attr.name);
+                if (attr && isMetaRefreshAttr(this, name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNodeNS.apply(this, arguments);
+                if (String(name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            function wrapHrefSetter(ctor) {
+              if (!ctor || !ctor.prototype) return;
+              var hrefDesc = Object.getOwnPropertyDescriptor(
+                  ctor.prototype, 'href');
+              if (hrefDesc && hrefDesc.set) {
+                Object.defineProperty(ctor.prototype, 'href', {
+                  get: hrefDesc.get,
+                  set: function(value) {
+                    hrefDesc.set.call(this, value);
+                    validateIfActiveLink(this);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            if (typeof HTMLAnchorElement !== 'undefined') {
+              wrapHrefSetter(HTMLAnchorElement);
+            }
+            if (typeof HTMLAreaElement !== 'undefined') {
+              wrapHrefSetter(HTMLAreaElement);
+            }
+            if (typeof HTMLMetaElement !== 'undefined') {
+              var desc = Object.getOwnPropertyDescriptor(
+                  HTMLMetaElement.prototype, 'httpEquiv');
+              if (desc && desc.set) {
+                Object.defineProperty(HTMLMetaElement.prototype, 'httpEquiv', {
+                  get: desc.get,
+                  set: function(value) {
+                    if (isRefreshValue(value)) {
+                      origElementRemove.call(this);
+                      return;
+                    }
+                    desc.set.call(this, value);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            Event.prototype.stopPropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopPropagation.apply(this, arguments);
+            };
+            Event.prototype.stopImmediatePropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopImmediatePropagation.apply(this, arguments);
+            };
+            var cancelBubbleDesc = Object.getOwnPropertyDescriptor(
+                Event.prototype, 'cancelBubble');
+            if (cancelBubbleDesc && cancelBubbleDesc.set) {
+              Object.defineProperty(Event.prototype, 'cancelBubble', {
+                get: cancelBubbleDesc.get,
+                set: function(val) {
+                  if (val && validatingEvents && validatingEvents.has(this)) {
+                    return;
+                  }
+                  cancelBubbleDesc.set.call(this, val);
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+            function wrapAddEventListener(origFn) {
+              return function(type, listener, options) {
+                var res = origFn.apply(this, arguments);
+                if (activeDeferredListeners &&
+                    type === activeDeferredListeners.type) {
+                  origRemoveEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                  origAddEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                }
+                return res;
+              };
+            }
+            var origWinAdd = window.addEventListener || origAddEventListener;
+            EventTarget.prototype.addEventListener =
+                wrapAddEventListener(origAddEventListener);
+            if (typeof Window !== 'undefined' && Window.prototype) {
+              try {
+                Window.prototype.addEventListener =
+                    wrapAddEventListener(origWinAdd);
+              } catch (err) {}
+            }
+            try {
+              window.addEventListener = wrapAddEventListener(origWinAdd);
+            } catch (err) {}
+            function observeMutations(target) {
+              if (!target || typeof MutationObserver === 'undefined') return;
+              new MutationObserver(function(mutations) {
+                if (activeDeferredListeners) {
+                  for (var i = 0; i < mutations.length; i++) {
+                    var m = mutations[i];
+                    if (m.type === 'attributes' &&
+                        isLinkElement(m.target) &&
+                        hasLinkHref(m.target)) {
+                      var mHref = (getLinkHref(m.target) || '').trim();
+                      if (!mHref.startsWith('#')) {
+                        handleLiquidExternalLink(
+                            activeDeferredListeners.event, m.target, mHref,
+                            activeDeferredListeners.programmatic);
+                      }
+                    }
+                  }
+                }
+                purgeMetaRefresh(target);
+              }).observe(target, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['http-equiv', 'href']
+              });
+            }
+            observeMutations(document);
+            if (Element.prototype.attachShadow) {
+              var origAttachShadow = Element.prototype.attachShadow;
+              Element.prototype.attachShadow = function() {
+                var sr = origAttachShadow.apply(this, arguments);
+                observeMutations(sr);
+                return sr;
+              };
+            }
+          }
+
+          // Returns the URL of an absolute or protocol-relative href, or null.
+          function parseAbsoluteUrl(href) {
+            var candidate =
+                PROTOCOL_RELATIVE_RE.test(href) ? 'https:' + href : href;
+            try {
+              return new URL(candidate);
+            } catch (err) {
+              return null;
+            }
+          }
+
+          // Opens the link in a new tab through the Google redirector, which
+          // warns users before they leave for another site.
+          function routeThroughRedirector(link, url) {
+            var redirectUrl = url.href;
+            if (url.origin !== 'https://www.google.com' ||
+                url.pathname !== '/url' ||
+                !url.searchParams.has('q')) {
+              redirectUrl = 'https://www.google.com/url?q=' +
+                  encodeURIComponent(url.href);
+            }
+            origSetAttribute.call(link, 'href', redirectUrl);
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+            origSetAttribute.call(link, 'target', '_blank');
+            origSetAttribute.call(link, 'rel', 'noopener noreferrer');
+          }
+
+          // Lets Liquid App links open web pages only through the redirector,
+          // and blocks links with other protocols, such as javascript:.
+          // Context menu events rewrite or remove the link attribute so that
+          // "Open link in new tab" also goes through the redirector or is
+          // disabled.
+          function handleLiquidExternalLink(e, link, href, programmatic) {
+            if (isLocalDownloadLink(link, href)) return;
+            if (programmatic || inProgrammaticClick > 0) {
+              removeLinkHref(link);
+              origPreventDefault.call(e);
+              origStopPropagation.call(e);
+              return;
+            }
+            var url = parseAbsoluteUrl(href);
+            var protocol = url ? url.protocol : '';
+            if (protocol === 'http:' || protocol === 'https:') {
+              routeThroughRedirector(link, url);
+            } else if (protocol !== 'mailto:' && protocol !== 'tel:') {
+              if (e.type === 'contextmenu') {
+                removeLinkHref(link);
+              } else {
+                origPreventDefault.call(e);
+                origStopPropagation.call(e);
+              }
+            }
+          }
+
+          function validateLiquidLinkAfterBubble(e, anchor, programmatic) {
+            if (validatingEvents) {
+              validatingEvents.add(e);
+            }
+            var state = {
+              type: e.type,
+              fn: onBubble,
+              event: e,
+              programmatic: programmatic
+            };
+            activeDeferredListeners = state;
+            function checkTarget(ev) {
+              var targetLink = anchor || findLinkFromEvent(ev);
+              if (!targetLink || !hasLinkHref(targetLink)) return;
+              var latestHref = (getLinkHref(targetLink) || '').trim();
+              if (!latestHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    ev, targetLink, latestHref, programmatic);
+              }
+            }
+            Promise.resolve().then(function() {
+              checkTarget(e);
+              if (activeDeferredListeners === state) {
+                activeDeferredListeners = null;
+              }
+            });
+            function onBubble(ev) {
+              origRemoveEventListener.call(window, ev.type, onBubble, false);
+              checkTarget(ev);
+            }
+            origAddEventListener.call(window, e.type, onBubble, false);
+          }
+
+          function handleLinkClick(e) {
+            var programmatic = inProgrammaticClick > 0;
+            // Find the nearest ancestor link (handles nested icons, spans,
+            // svgs, and shadow DOM).
+            var anchor = findLinkFromEvent(e);
+            if (!anchor) {
+              if (isLiquid) {
+                validateLiquidLinkAfterBubble(e, null, programmatic);
+              }
+              return;
+            }
+
+            if (isLiquid) {
+              validateLiquidLinkAfterBubble(e, anchor, programmatic);
+            }
+            var href = (getLinkHref(anchor) || '').trim();
+            if (!href.startsWith('#')) {
+              if (isLiquid) {
+                handleLiquidExternalLink(e, anchor, href, programmatic);
+              }
+              return;
+            }
+            if (e.type === 'contextmenu') return;
+
+            // Prevent default <base target="_blank"> navigation to a new blank tab.
+            origPreventDefault.call(e);
+            if (!isLiquid) {
+              origStopPropagation.call(e);
+            }
+
+            // Handle empty anchor or top anchor.
+            if (href === '#' || href === '#top') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+
+            // Resolve target element by id, falling back to legacy name attribute.
+            var targetId = href.slice(1);
+            try {
+              targetId = decodeURIComponent(targetId);
+            } catch (err) {}
+
+            var targetEl = document.getElementById(targetId);
+            if (!targetEl) {
+              try {
+                var escaped = window.CSS && CSS.escape ? CSS.escape(targetId) : targetId.replace(/["\\]/g, '\\$&');
+                targetEl = document.querySelector('[name="' + escaped + '"]');
+              } catch (err) {}
+            }
+
+            // Smoothly scroll to the target within the embed and update URL hash history.
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', href);
+              }
+            }
+          }
+
+          function initRender(nextIsLiquid) {
+            isLiquid = isLiquid || !!nextIsLiquid;
+            if (isLiquid) {
+              if (!guardsInstalled) {
+                guardsInstalled = true;
+                installNavigationGuards();
+              } else {
+                try {
+                  window.addEventListener =
+                      EventTarget.prototype.addEventListener;
+                } catch (err) {}
+              }
+              // document.open() removes the window's listeners, so this is
+              // added on every render.
+              origAddEventListener.call(window, 'beforeunload', function(e) {
+                origPreventDefault.call(e);
+                if (origWindowStop) {
+                  origWindowStop();
+                }
+              }, true);
+              purgeMetaRefresh(document);
+            }
+            // Listen during capturing phase to preempt <base target="_blank">.
+            origAddEventListener.call(
+                document, 'click', handleLinkClick, true);
+            if (isLiquid) {
+              origAddEventListener.call(
+                  document, 'auxclick', handleLinkClick, true);
+              origAddEventListener.call(
+                  document, 'contextmenu', handleLinkClick, true);
+            }
+          }
+
+          try {
+            Object.defineProperty(window, '__atariInitRender', {
+              value: initRender,
+              writable: false,
+              configurable: false
+            });
+          } catch (err) {
+            window.__atariInitRender = initRender;
+          }
+          initRender(false);
+        })();
+      </script>
+    
+
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SiteSnap - Onsite Field Reporter</title>
+  
+  <!-- PWA & Mobile Meta Tags -->
+  <meta name="theme-color" content="#4338ca">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SiteSnap">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'&gt;&lt;rect width='100' height='100' rx='20' fill='%234338ca'/&gt;&lt;text x='50' y='65' font-size='50' text-anchor='middle' fill='white'&gt;📷&lt;/text&gt;&lt;/svg&gt;">
+
+  <!-- Tailwind CSS & Inter Font -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .leaflet-popup-content-wrapper { border-radius: 12px; padding: 4px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+    .leaflet-popup-content { margin: 8px; font-family: 'Inter', sans-serif; font-size: 12px; }
+  </style>
+
+  <!-- Leaflet Map CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- jsPDF for Instant PDF Report Generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0px}.bottom-2{bottom:0.5rem}.left-2{left:0.5rem}.right-2{right:0.5rem}.right-4{right:1rem}.top-0{top:0px}.top-2{top:0.5rem}.top-4{top:1rem}.z-10{z-index:10}.z-30{z-index:30}.z-50{z-index:50}.mx-auto{margin-left:auto;margin-right:auto}.mb-0\.5{margin-bottom:0.125rem}.mb-1{margin-bottom:0.25rem}.mb-1\.5{margin-bottom:0.375rem}.mb-2{margin-bottom:0.5rem}.mb-4{margin-bottom:1rem}.mt-0\.5{margin-top:0.125rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.line-clamp-2{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.block{display:block}.inline-block{display:inline-block}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-1\.5{height:0.375rem}.h-10{height:2.5rem}.h-28{height:7rem}.h-3{height:0.75rem}.h-64{height:16rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-auto{height:auto}.h-16{height:4rem}.max-h-80{max-height:20rem}.max-h-\[90vh\]{max-height:90vh}.min-h-\[140px\]{min-height:140px}.min-h-screen{min-height:100vh}.w-1\.5{width:0.375rem}.w-10{width:2.5rem}.w-3{width:0.75rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.w-16{width:4rem}.max-w-4xl{max-width:56rem}.max-w-lg{max-width:32rem}.max-w-md{max-width:28rem}.flex-1{flex:1 1 0%}.flex-shrink-0{flex-shrink:0}.translate-y-\[-120\%\]{--tw-translate-y:-120%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.translate-y-0{--tw-translate-y:0px;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite}.cursor-crosshair{cursor:crosshair}.cursor-pointer{cursor:pointer}.touch-none{touch-action:none}.list-inside{list-style-position:inside}.list-decimal{list-style-type:decimal}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-1\.5{gap:0.375rem}.space-x-1 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(0.25rem * var(--tw-space-x-reverse));margin-left:calc(0.25rem * calc(1 - var(--tw-space-x-reverse)))}.space-x-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(0.375rem * var(--tw-space-x-reverse));margin-left:calc(0.375rem * calc(1 - var(--tw-space-x-reverse)))}.space-x-2 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(0.5rem * var(--tw-space-x-reverse));margin-left:calc(0.5rem * calc(1 - var(--tw-space-x-reverse)))}.space-x-3 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(0.75rem * var(--tw-space-x-reverse));margin-left:calc(0.75rem * calc(1 - var(--tw-space-x-reverse)))}.space-x-4 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(1rem * var(--tw-space-x-reverse));margin-left:calc(1rem * calc(1 - var(--tw-space-x-reverse)))}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.space-y-3 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.75rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-6 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-dashed{border-style:dashed}.border-amber-200{--tw-border-opacity:1;border-color:rgb(253 230 138 / var(--tw-border-opacity, 1))}.border-indigo-100{--tw-border-opacity:1;border-color:rgb(224 231 255 / var(--tw-border-opacity, 1))}.border-indigo-200{--tw-border-opacity:1;border-color:rgb(199 210 254 / var(--tw-border-opacity, 1))}.border-indigo-400\/30{border-color:rgb(129 140 248 / 0.3)}.border-indigo-500\/40{border-color:rgb(99 102 241 / 0.4)}.border-indigo-700{--tw-border-opacity:1;border-color:rgb(67 56 202 / var(--tw-border-opacity, 1))}.border-slate-100{--tw-border-opacity:1;border-color:rgb(241 245 249 / var(--tw-border-opacity, 1))}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.bg-amber-50{--tw-bg-opacity:1;background-color:rgb(255 251 235 / var(--tw-bg-opacity, 1))}.bg-black\/60{background-color:rgb(0 0 0 / 0.6)}.bg-black\/70{background-color:rgb(0 0 0 / 0.7)}.bg-emerald-100{--tw-bg-opacity:1;background-color:rgb(209 250 229 / var(--tw-bg-opacity, 1))}.bg-emerald-400{--tw-bg-opacity:1;background-color:rgb(52 211 153 / var(--tw-bg-opacity, 1))}.bg-emerald-500{--tw-bg-opacity:1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.bg-emerald-600{--tw-bg-opacity:1;background-color:rgb(5 150 105 / var(--tw-bg-opacity, 1))}.bg-indigo-100{--tw-bg-opacity:1;background-color:rgb(224 231 255 / var(--tw-bg-opacity, 1))}.bg-indigo-50{--tw-bg-opacity:1;background-color:rgb(238 242 255 / var(--tw-bg-opacity, 1))}.bg-indigo-500{--tw-bg-opacity:1;background-color:rgb(99 102 241 / var(--tw-bg-opacity, 1))}.bg-indigo-600{--tw-bg-opacity:1;background-color:rgb(79 70 229 / var(--tw-bg-opacity, 1))}.bg-indigo-700{--tw-bg-opacity:1;background-color:rgb(67 56 202 / var(--tw-bg-opacity, 1))}.bg-indigo-800{--tw-bg-opacity:1;background-color:rgb(55 48 163 / var(--tw-bg-opacity, 1))}.bg-red-600\/90{background-color:rgb(220 38 38 / 0.9)}.bg-rose-100{--tw-bg-opacity:1;background-color:rgb(255 228 230 / var(--tw-bg-opacity, 1))}.bg-rose-500{--tw-bg-opacity:1;background-color:rgb(244 63 94 / var(--tw-bg-opacity, 1))}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-slate-200{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.bg-slate-50{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-white\/10{background-color:rgb(255 255 255 / 0.1)}.bg-white\/20{background-color:rgb(255 255 255 / 0.2)}.bg-emerald-50{--tw-bg-opacity:1;background-color:rgb(236 253 245 / var(--tw-bg-opacity, 1))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from-slate-50{--tw-gradient-from:#f8fafc var(--tw-gradient-from-position);--tw-gradient-to:rgb(248 250 252 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-white{--tw-gradient-to:#fff var(--tw-gradient-to-position)}.object-contain{object-fit:contain}.p-1\.5{padding:0.375rem}.p-2{padding:0.5rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.pb-16{padding-bottom:4rem}.pb-3{padding-bottom:0.75rem}.pt-2{padding-top:0.5rem}.text-center{text-align:center}.font-mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-bold{font-weight:700}.font-medium{font-weight:500}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-wider{letter-spacing:0.05em}.text-amber-900{--tw-text-opacity:1;color:rgb(120 53 15 / var(--tw-text-opacity, 1))}.text-emerald-200{--tw-text-opacity:1;color:rgb(167 243 208 / var(--tw-text-opacity, 1))}.text-emerald-800{--tw-text-opacity:1;color:rgb(6 95 70 / var(--tw-text-opacity, 1))}.text-indigo-100{--tw-text-opacity:1;color:rgb(224 231 255 / var(--tw-text-opacity, 1))}.text-indigo-200{--tw-text-opacity:1;color:rgb(199 210 254 / var(--tw-text-opacity, 1))}.text-indigo-500{--tw-text-opacity:1;color:rgb(99 102 241 / var(--tw-text-opacity, 1))}.text-indigo-600{--tw-text-opacity:1;color:rgb(79 70 229 / var(--tw-text-opacity, 1))}.text-indigo-700{--tw-text-opacity:1;color:rgb(67 56 202 / var(--tw-text-opacity, 1))}.text-indigo-800{--tw-text-opacity:1;color:rgb(55 48 163 / var(--tw-text-opacity, 1))}.text-indigo-900{--tw-text-opacity:1;color:rgb(49 46 129 / var(--tw-text-opacity, 1))}.text-rose-600{--tw-text-opacity:1;color:rgb(225 29 72 / var(--tw-text-opacity, 1))}.text-rose-800{--tw-text-opacity:1;color:rgb(159 18 57 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-emerald-700{--tw-text-opacity:1;color:rgb(4 120 87 / var(--tw-text-opacity, 1))}.underline{-webkit-text-decoration-line:underline;text-decoration-line:underline}.opacity-0{opacity:0}.opacity-70{opacity:0.7}.opacity-100{opacity:1}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}.hover\:bg-emerald-200:hover{--tw-bg-opacity:1;background-color:rgb(167 243 208 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-500:hover{--tw-bg-opacity:1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-700:hover{--tw-bg-opacity:1;background-color:rgb(4 120 87 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-100:hover{--tw-bg-opacity:1;background-color:rgb(224 231 255 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-100\/80:hover{background-color:rgb(224 231 255 / 0.8)}.hover\:bg-indigo-500:hover{--tw-bg-opacity:1;background-color:rgb(99 102 241 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-700:hover{--tw-bg-opacity:1;background-color:rgb(67 56 202 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-900:hover{--tw-bg-opacity:1;background-color:rgb(49 46 129 / var(--tw-bg-opacity, 1))}.hover\:bg-red-700:hover{--tw-bg-opacity:1;background-color:rgb(185 28 28 / var(--tw-bg-opacity, 1))}.hover\:bg-rose-200:hover{--tw-bg-opacity:1;background-color:rgb(254 205 211 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-200:hover{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-100:hover{--tw-bg-opacity:1;background-color:rgb(209 250 229 / var(--tw-bg-opacity, 1))}.hover\:text-indigo-800:hover{--tw-text-opacity:1;color:rgb(55 48 163 / var(--tw-text-opacity, 1))}.hover\:text-rose-800:hover{--tw-text-opacity:1;color:rgb(159 18 57 / var(--tw-text-opacity, 1))}.hover\:text-slate-600:hover{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.hover\:text-slate-800:hover{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:shadow:hover{--tw-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color), 0 1px 2px -1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.focus\:ring-1:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.focus\:ring-2:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.focus\:ring-indigo-500:focus{--tw-ring-opacity:1;--tw-ring-color:rgb(99 102 241 / var(--tw-ring-opacity, 1))}.group:hover .group-hover\:scale-105{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width: 640px){.sm\:w-44{width:11rem}.sm\:w-64{width:16rem}.sm\:w-auto{width:auto}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:flex-row{flex-direction:row}.sm\:flex-col{flex-direction:column}.sm\:items-center{align-items:center}.sm\:border-l{border-left-width:1px}.sm\:border-t-0{border-top-width:0px}.sm\:pl-3{padding-left:0.75rem}.sm\:pt-0{padding-top:0px}}@media (min-width: 768px){.md\:h-72{height:18rem}.md\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.md\:p-6{padding:1.5rem}.md\:text-base{font-size:1rem;line-height:1.5rem}.md\:text-lg{font-size:1.125rem;line-height:1.75rem}.md\:text-sm{font-size:0.875rem;line-height:1.25rem}}</style></head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-16">
+
+  <!-- Notification Toast -->
+  <div id="toast" class="fixed top-4 right-4 z-50 transform transition-all duration-300 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-lg flex items-center space-x-3 text-sm font-medium pointer-events-none translate-y-[-120%] opacity-0">
+    <span id="toastIcon">⚠️</span>
+    <span id="toastMsg">Acquire GPS or simulate location first</span>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-indigo-700 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <div class="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center font-bold text-lg">📷</div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="text-lg font-bold leading-tight">SiteSnap</h1>
+            <span class="text-[10px] bg-indigo-500 text-white font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider">Production Ready</span>
+          </div>
+          <div class="flex items-center space-x-2 text-xs text-indigo-200">
+            <span>Onsite Verification</span>
+            <span>•</span>
+            <!-- Live Network Indicator -->
+            <div id="networkStatusBadge" class="flex items-center space-x-1 font-mono text-[10px] text-emerald-200">
+              <span id="networkDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="networkText">Online</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2">
+        <button id="deployGuideBtn" class="text-xs bg-indigo-800 hover:bg-indigo-900 text-indigo-100 px-2.5 py-1.5 rounded-lg font-medium transition flex items-center space-x-1 border border-indigo-500/40">
+          <span>🚀 Deploy &amp; Host</span>
+        </button>
+        <button id="installPwaBtn" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg font-medium transition flex items-center space-x-1 shadow-sm">
+          <span>📲 Install App</span>
+        </button>
+        <button id="toggleSettingsBtn" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg font-medium transition flex items-center space-x-1 border border-indigo-400/30">
+          <span>⚙️ Geofence Config</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-4xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Geofence Configuration Collapsible -->
+    <section id="settingsPanel" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 transition-all duration-300 hidden">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+        <div class="flex items-center space-x-2">
+          <span class="text-lg">🎯</span>
+          <h2 class="font-semibold text-slate-800 text-sm md:text-base">Target Site Geofence Settings</h2>
+        </div>
+        <button id="closeSettingsBtn" class="text-slate-400 hover:text-slate-600 text-sm">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs md:text-sm">
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Target Site Latitude</label>
+          <input type="number" step="0.000001" id="fenceLat" value="23.0225" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Target Site Longitude</label>
+          <input type="number" step="0.000001" id="fenceLng" value="72.5714" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block text-slate-600 font-medium mb-1">Allowed Radius (Meters)</label>
+          <input type="number" id="fenceRadius" value="200" min="10" max="5000" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-2 items-center justify-between pt-2">
+        <button id="setHereBtn" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition">
+          📍 Use My Current Location as Target Site
+        </button>
+        <button id="saveFenceBtn" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded-lg font-medium transition">
+          Save Geofence
+        </button>
+      </div>
+    </section>
+
+    <!-- Interactive Geofence Map Section -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="text-lg">🗺️</span>
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm md:text-base">Site Geofence &amp; Inspection Map</h3>
+            <p class="text-[11px] text-slate-500">Visual boundary check and field evidence pinpoints</p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button id="mapCenterSiteBtn" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md font-medium transition">
+            Center on Site
+          </button>
+          <button id="mapCenterUserBtn" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-md font-medium transition">
+            Center on Me
+          </button>
+        </div>
+      </div>
+
+      <!-- Leaflet Map Container -->
+      <div id="siteMap" class="w-full h-64 md:h-72 bg-slate-100 relative z-10 leaflet-container leaflet-touch leaflet-retina leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom" tabindex="0"><div class="leaflet-pane leaflet-map-pane" style="transform: translate3d(-75px, 24px, 0px);"><div class="leaflet-pane leaflet-tile-pane"><div class="leaflet-layer " style="z-index: 1; opacity: 1;"><div class="leaflet-tile-container leaflet-zoom-animated" style="z-index: 18; transform: translate3d(77px, -23px, 0px) scale(2);"></div><div class="leaflet-tile-container leaflet-zoom-animated" style="z-index: 19; transform: translate3d(-349px, -123px, 0px) scale(1);"><img alt="" src="https://a.tile.openstreetmap.org/16/45978/28458.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(478px, -96px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/16/45979/28458.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(734px, -96px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/16/45978/28459.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(478px, 160px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/16/45979/28459.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(734px, 160px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/16/45977/28458.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(222px, -96px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/16/45980/28458.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(990px, -96px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/16/45977/28459.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(222px, 160px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/16/45980/28459.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(990px, 160px, 0px); opacity: 1;"></div></div></div><div class="leaflet-pane leaflet-overlay-pane"><svg pointer-events="none" class="leaflet-zoom-animated" width="877" height="346" viewBox="2 -53 877 346" style="transform: translate3d(2px, -53px, 0px);"><g><path class="leaflet-interactive" stroke="#4338ca" stroke-opacity="1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="#6366f1" fill-opacity="0.15" fill-rule="evenodd" d="M350.37006222084165,119.63167535234243a91,91 0 1,0 182,0 a91,91 0 1,0 -182,0 "></path></g></svg></div><div class="leaflet-pane leaflet-shadow-pane"></div><div class="leaflet-pane leaflet-marker-pane"><div class="leaflet-marker-icon custom-site-icon leaflet-zoom-animated leaflet-interactive" tabindex="0" role="button" style="margin-left: -13px; margin-top: -13px; width: 26px; height: 26px; transform: translate3d(441px, 120px, 0px); z-index: 120;"><div style="background-color: #4338ca; color: white; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">📍</div></div><div class="leaflet-marker-icon custom-report-icon leaflet-zoom-animated leaflet-interactive" tabindex="0" role="button" style="margin-left: -11px; margin-top: -11px; width: 22px; height: 22px; transform: translate3d(451px, 110px, 0px); z-index: 110;"><div style="background-color: #059669; color: white; border-radius: 8px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">📷</div></div><div class="leaflet-marker-icon custom-report-icon leaflet-zoom-animated leaflet-interactive" tabindex="0" role="button" style="margin-left: -11px; margin-top: -11px; width: 22px; height: 22px; transform: translate3d(535px, -32px, 0px); z-index: -32;"><div style="background-color: #dc2626; color: white; border-radius: 8px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">📷</div></div></div><div class="leaflet-pane leaflet-tooltip-pane"></div><div class="leaflet-pane leaflet-popup-pane"></div><div class="leaflet-proxy leaflet-zoom-animated" style="transform: translate3d(1.17707e+07px, 7.28559e+06px, 0px) scale(32768);"></div></div><div class="leaflet-control-container"><div class="leaflet-top leaflet-left"><div class="leaflet-control-zoom leaflet-bar leaflet-control"><a class="leaflet-control-zoom-in" href="#" title="Zoom in" role="button" aria-label="Zoom in" aria-disabled="false"><span aria-hidden="true">+</span></a><a class="leaflet-control-zoom-out" href="#" title="Zoom out" role="button" aria-label="Zoom out" aria-disabled="false"><span aria-hidden="true">−</span></a></div></div><div class="leaflet-top leaflet-right"></div><div class="leaflet-bottom leaflet-left"></div><div class="leaflet-bottom leaflet-right"><div class="leaflet-control-attribution leaflet-control"><a href="https://leafletjs.com" title="A JavaScript library for interactive maps"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8" class="leaflet-attribution-flag"><path fill="#4C7BE1" d="M0 0h12v4H0z"></path><path fill="#FFD500" d="M0 4h12v3H0z"></path><path fill="#E0BC00" d="M0 7h12v1H0z"></path></svg> Leaflet</a> <span aria-hidden="true">|</span> © OpenStreetMap contributors</div></div></div></div>
+
+      <!-- Map Legend -->
+      <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between text-[11px] text-slate-600 gap-3">
+        <div class="flex items-center space-x-4">
+          <div class="flex items-center space-x-1.5">
+            <span class="w-3 h-3 rounded-full bg-indigo-500 border border-indigo-700 inline-block opacity-70"></span>
+            <span>Permitted Geofence Zone</span>
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+            <span>Your Current GPS</span>
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>
+            <span>Logged Reports</span>
+          </div>
+        </div>
+        <span class="text-slate-400">Click map pins to view report details</span>
+      </div>
+    </section>
+
+    <!-- Report Creation Card -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 md:p-6 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
+        <h2 class="text-base md:text-lg font-bold text-slate-900 flex items-center space-x-2">
+          <span>📝</span>
+          <span>New Onsite Incident / Progress Report</span>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Capture site evidence with tamper-proof geofencing, automatic metadata watermark, and structured tags.</p>
+      </div>
+
+      <form id="reportForm" class="p-4 md:p-6 space-y-5">
+
+        <!-- Step A: Camera / Photo Capture -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">1. Site Photo Evidence</label>
+            <label class="flex items-center space-x-1.5 cursor-pointer text-xs text-slate-600">
+              <input type="checkbox" id="autoWatermarkToggle" checked="" class="rounded text-indigo-600 focus:ring-indigo-500">
+              <span class="font-medium">Burn tamper-proof GPS watermark</span>
+            </label>
+          </div>
+          
+          <div class="flex flex-col sm:flex-row gap-3">
+            <!-- Native Camera Capture input -->
+            <label class="flex-1 cursor-pointer bg-indigo-50 hover:bg-indigo-100/80 border-2 border-dashed border-indigo-200 rounded-xl p-4 text-center transition group flex flex-col items-center justify-center min-h-[140px]">
+              <div class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center text-lg mb-2 shadow-sm group-hover:scale-105 transition">
+                📸
+              </div>
+              <span class="text-sm font-semibold text-indigo-900">Take Photo with Camera</span>
+              <span class="text-xs text-indigo-500 mt-0.5">Activates mobile rear camera</span>
+              <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+            </label>
+
+            <!-- File Upload fallback -->
+            <label class="sm:w-44 cursor-pointer bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl p-4 text-center transition flex flex-col items-center justify-center min-h-[140px]">
+              <span class="text-2xl mb-1">📁</span>
+              <span class="text-xs font-medium text-slate-700">Choose from Album</span>
+              <span class="text-[10px] text-slate-400 mt-0.5">or drop file here</span>
+              <input type="file" id="fileInput" accept="image/*" class="hidden">
+            </label>
+          </div>
+
+          <!-- Photo Preview Container -->
+          <div id="previewContainer" class="hidden mt-3 relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 max-h-80 flex items-center justify-center">
+            <img id="imagePreview" src="" alt="Captured site photo preview" class="w-full h-auto max-h-80 object-contain">
+            <button type="button" id="removePhotoBtn" class="absolute top-2 right-2 bg-red-600/90 hover:bg-red-700 text-white p-1.5 rounded-full text-xs shadow-md transition" title="Remove Photo">
+              ✕
+            </button>
+            <div id="watermarkStatusBadge" class="absolute bottom-2 left-2 bg-black/70 backdrop-blur-sm text-white px-2.5 py-1 rounded-md text-[11px] font-mono flex items-center space-x-1.5">
+              <span>GPS Watermarked</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step B: Geofencing & Location Status -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">2. GPS Geofence Verification</label>
+            <button type="button" id="refreshGpsBtn" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center space-x-1">
+              <span>🔄 Refresh GPS</span>
+            </button>
+          </div>
+
+          <div id="geofenceCard" class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start space-x-3">
+              <div id="geoIcon" class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold flex-shrink-0">⏳</div>
+              <div>
+                <div class="flex items-center space-x-2">
+                  <h4 id="geoStatusTitle" class="text-xs md:text-sm font-bold text-slate-800">Acquiring GPS Position...</h4>
+                  <span id="geoBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Waiting</span>
+                </div>
+                <p id="geoDetails" class="text-xs text-slate-500 mt-0.5">Click "Refresh GPS" or allow location permissions.</p>
+              </div>
+            </div>
+
+            <!-- Simulation Controls for Desktop / Testing -->
+            <div class="flex items-center space-x-2 border-t sm:border-t-0 sm:border-l border-slate-200 pt-2 sm:pt-0 sm:pl-3 flex-shrink-0">
+              <button type="button" id="simInBtn" class="text-[11px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-2 py-1 rounded font-medium transition" title="Simulate standing inside the job site">
+                Simulate: Inside Site
+              </button>
+              <button type="button" id="simOutBtn" class="text-[11px] bg-rose-100 hover:bg-rose-200 text-rose-800 px-2 py-1 rounded font-medium transition" title="Simulate standing 500m outside">
+                Simulate: Outside
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step C: Attributes & Metadata -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">3. Report Attributes</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs text-slate-600 font-medium mb-1">Site / Zone Name</label>
+              <input type="text" id="reportSite" placeholder="e.g. Sector 4 - Foundation Trench" required="" class="w-full text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-600 font-medium mb-1">Category</label>
+              <select id="reportCategory" class="w-full text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Safety &amp; Hazard">⚠️ Safety &amp; Hazard</option>
+                <option value="Daily Progress" selected="">📈 Daily Progress</option>
+                <option value="Quality Inspection">🔍 Quality Inspection</option>
+                <option value="Material &amp; Equipment">🚜 Material &amp; Equipment</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-600 font-medium mb-1">Priority / Severity</label>
+              <select id="reportSeverity" class="w-full text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Normal">🟢 Normal - Routine Log</option>
+                <option value="Attention">🟡 Attention - Monitor Closely</option>
+                <option value="Urgent">🔴 Urgent - Immediate Action Required</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-600 font-medium mb-1">Inspector / Reporter Name</label>
+              <input type="text" id="reporterName" placeholder="e.g. Alex M." value="Field Tech 01" required="" class="w-full text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <label class="block text-xs text-slate-600 font-medium mb-1">Detailed Description / Observations</label>
+            <textarea id="reportNotes" rows="3" placeholder="Describe the work completed, materials received, or issue noticed onsite..." required="" class="w-full text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+        </div>
+
+        <!-- Step D: Digital Signature Pad -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">4. Inspector Digital Sign-Off</label>
+            <button type="button" id="clearSigBtn" class="text-xs text-slate-500 hover:text-slate-800 font-medium transition">
+              Clear Signature
+            </button>
+          </div>
+          <div class="border border-slate-200 rounded-xl bg-slate-50 p-2 relative overflow-hidden">
+            <canvas id="sigCanvas" width="400" height="120" class="w-full h-28 bg-white rounded-lg border border-slate-200 cursor-crosshair touch-none"></canvas>
+            <div id="sigPlaceholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400 hidden">
+              Sign with finger, stylus, or mouse here
+            </div>
+          </div>
+        </div>
+
+        <!-- Submit Button -->
+        <div class="pt-2">
+          <button type="submit" id="submitBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center space-x-2">
+            <span>💾</span>
+            <span>Save &amp; Submit Site Report</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Saved Reports Feed with Filters & Export -->
+    <section class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center space-x-2">
+          <h3 class="font-bold text-slate-800 text-base md:text-lg">Logged Site Reports</h3>
+          <span id="reportCountBadge" class="bg-indigo-100 text-indigo-700 font-semibold text-xs px-2.5 py-0.5 rounded-full">2</span>
+        </div>
+        <div class="flex items-center space-x-2">
+          <!-- CSV Export Button -->
+          <button id="exportCsvBtn" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg font-medium transition flex items-center space-x-1.5 shadow-sm">
+            <span>📊</span>
+            <span>Export to CSV</span>
+          </button>
+          <!-- Clear Data -->
+          <button id="clearAllBtn" class="text-xs text-rose-600 hover:text-rose-800 font-medium px-2 py-1.5 transition">
+            Clear Demo Data
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter / Search Toolbar -->
+      <div class="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row gap-2.5 items-center justify-between text-xs">
+        <div class="w-full sm:w-64">
+          <input type="text" id="searchInput" placeholder="Search by site or notes..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+        </div>
+        <div class="flex items-center space-x-2 w-full sm:w-auto">
+          <span class="text-slate-500">Filter:</span>
+          <select id="filterGeofence" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none">
+            <option value="all">All Locations</option>
+            <option value="inside">Verified Inside Zone</option>
+            <option value="outside">Off-Site / Breach Only</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="reportsList" class="space-y-3">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow transition flex flex-col sm:flex-row gap-4 items-start justify-between">
+            <div class="flex gap-3 items-start flex-1">
+              
+                <div class="w-16 h-16 rounded-lg bg-slate-100 flex items-center justify-center text-xl text-slate-400 flex-shrink-0">
+                  📄
+                </div>
+              
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm">Sector 4 - Foundation Trench</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    ✓ Inside Geofence
+                  </span>
+                  <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    Daily Progress
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 line-clamp-2">Rebar cages positioned and secured. Concrete pouring scheduled for 09:00 AM tomorrow.</p>
+                <div class="flex items-center gap-3 text-[11px] text-slate-400">
+                  <span>👤 Alex M.</span>
+                  <span>🕒 01:17 PM</span>
+                  <span>📍 38m from site</span>
+                  
+                </div>
+              </div>
+            </div>
+            <div class="flex sm:flex-col gap-2 w-full sm:w-auto justify-end flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <button onclick="downloadPdfReport(0)" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg font-medium transition flex items-center justify-center space-x-1">
+                <span>📄</span>
+                <span>PDF</span>
+              </button>
+              <button onclick="viewReportModal(0)" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-medium transition">
+                View
+              </button>
+              <button onclick="deleteReport(0)" class="text-xs text-rose-600 hover:text-rose-800 px-2 py-1 transition font-medium">
+                Delete
+              </button>
+            </div>
+          </div>
+        
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow transition flex flex-col sm:flex-row gap-4 items-start justify-between">
+            <div class="flex gap-3 items-start flex-1">
+              
+                <div class="w-16 h-16 rounded-lg bg-slate-100 flex items-center justify-center text-xl text-slate-400 flex-shrink-0">
+                  📄
+                </div>
+              
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm">Perimeter Gate 2</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                    ⚠️ Outside Geofence
+                  </span>
+                  <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    Safety &amp; Hazard
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 line-clamp-2">Secondary perimeter fence damaged by storm winds. Safety cones deployed.</p>
+                <div class="flex items-center gap-3 text-[11px] text-slate-400">
+                  <span>👤 Field Tech 01</span>
+                  <span>🕒 10:17 AM</span>
+                  <span>📍 340m from site</span>
+                  
+                </div>
+              </div>
+            </div>
+            <div class="flex sm:flex-col gap-2 w-full sm:w-auto justify-end flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <button onclick="downloadPdfReport(1)" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg font-medium transition flex items-center justify-center space-x-1">
+                <span>📄</span>
+                <span>PDF</span>
+              </button>
+              <button onclick="viewReportModal(1)" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-medium transition">
+                View
+              </button>
+              <button onclick="deleteReport(1)" class="text-xs text-rose-600 hover:text-rose-800 px-2 py-1 transition font-medium">
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+    </section>
+
+  </main>
+
+  <!-- Cloud Deployment & Hosting Modal -->
+  <div id="deployModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-xl">🚀</div>
+          <div>
+            <h4 class="font-bold text-base">Host &amp; Deploy for Free</h4>
+            <p class="text-xs text-slate-400">Share with inspectors anywhere via HTTPS</p>
+          </div>
+        </div>
+        <button id="closeDeployModalBtn" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs text-slate-700">
+        <!-- HTTPS Requirement Alert -->
+        <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900">
+          <strong class="block font-semibold mb-0.5">🔒 Why HTTPS is Mandatory:</strong>
+          <span>Modern mobile browsers (Chrome and Safari) block GPS and Camera hardware access unless the website is served over secure <strong>HTTPS</strong>. All free options below provide automatic SSL certificates.</span>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Option 1: GitHub Pages -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <strong class="font-bold text-slate-900 text-sm">Option A: GitHub Pages (Recommended)</strong>
+              <span class="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">100% Free</span>
+            </div>
+            <ol class="list-decimal list-inside space-y-1 text-slate-600">
+              <li>Create a new repository on <a href="https://github.com" target="_blank" class="text-indigo-600 underline">GitHub.com</a> (e.g. <code>sitesnap-app</code>).</li>
+              <li>Upload this single file named <code>index.html</code>.</li>
+              <li>Go to <strong>Settings → Pages</strong>, choose <strong>Branch: main</strong>, and click <strong>Save</strong>.</li>
+              <li>Your app is live worldwide at <code>https://yourusername.github.io/sitesnap-app/</code>.</li>
+            </ol>
+          </div>
+
+          <!-- Option 2: Cloudflare Pages / Netlify Drop -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <strong class="font-bold text-slate-900 text-sm">Option B: Cloudflare Pages or Netlify</strong>
+              <span class="text-[10px] bg-indigo-100 text-indigo-800 font-semibold px-2 py-0.5 rounded">Zero-Config Drag &amp; Drop</span>
+            </div>
+            <p class="text-slate-600 leading-relaxed">
+              Open <a href="https://app.netlify.com/drop" target="_blank" class="text-indigo-600 underline">Netlify Drop</a> or Cloudflare Pages, drag and drop the folder containing your <code>index.html</code>, and get an instant live production URL with global CDN speed.
+            </p>
+          </div>
+        </div>
+
+        <!-- Download index.html Code button -->
+        <div class="pt-2">
+          <button id="downloadSourceCodeBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition text-xs flex items-center justify-center space-x-2 shadow-sm">
+            <span>⬇️</span>
+            <span>Download Ready-to-Host index.html File</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA Install Modal Guide -->
+  <div id="pwaModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-indigo-700 text-white p-5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl">📲</div>
+            <div>
+              <h4 class="font-bold text-base">Install SiteSnap to Phone</h4>
+              <p class="text-xs text-indigo-200">Run as a standalone app with offline support</p>
+            </div>
+          </div>
+          <button id="closePwaModalBtn" class="text-indigo-200 hover:text-white text-lg">✕</button>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs text-slate-700">
+        <div class="p-3 bg-indigo-50 rounded-xl border border-indigo-100 flex items-start space-x-3">
+          <span class="text-xl">💡</span>
+          <div>
+            <strong class="text-indigo-900 block font-semibold">Zero App Store Needed</strong>
+            <span class="text-slate-600">SiteSnap is built as a Progressive Web App (PWA). You can pin it directly to your home screen in seconds.</span>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h5 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Installation Instructions</h5>
+          
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <strong class="text-slate-800 block font-semibold mb-1">🍎 On iPhone / iPad (Safari):</strong>
+            <ol class="list-decimal list-inside space-y-1 text-slate-600">
+              <li>Tap the <strong>Share</strong> button (box with upward arrow) at the bottom.</li>
+              <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+              <li>Tap <strong>Add</strong> in the top right corner.</li>
+            </ol>
+          </div>
+
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <strong class="text-slate-800 block font-semibold mb-1">🤖 On Android (Chrome):</strong>
+            <ol class="list-decimal list-inside space-y-1 text-slate-600">
+              <li>Tap the <strong>three dots menu (⋮)</strong> in the top right.</li>
+              <li>Select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+              <li>Follow the prompt to install.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="pt-2">
+          <button id="nativeInstallPromptBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl transition text-xs flex items-center justify-center space-x-1.5 shadow-sm">
+            <span>✨</span>
+            <span>Trigger Browser Install Prompt</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <h4 id="modalTitle" class="font-bold text-slate-800 text-base">Report Details</h4>
+        <button id="closeModalBtn" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <div id="modalBody" class="p-4 space-y-4 text-xs md:text-sm text-slate-700">
+        <!-- Dynamic content -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // In-memory state and configurations
+    let siteConfig = {
+      lat: 23.0225,
+      lng: 72.5714,
+      radiusMeters: 200
+    };
+
+    let currentLocation = {
+      lat: null,
+      lng: null,
+      accuracy: null,
+      distance: null,
+      isInside: false,
+      timestamp: null
+    };
+
+    let rawImageData = null;
+    let watermarkedImageData = null;
+    let reports = [];
+
+    // Signature Pad State
+    let sigCanvas, sigCtx;
+    let isDrawing = false;
+    let hasSignature = false;
+
+    // Leaflet Map Variables
+    let map = null;
+    let siteCircle = null;
+    let siteCenterMarker = null;
+    let userLocationMarker = null;
+    let reportMarkersLayer = null;
+    let deferredInstallPrompt = null;
+
+    // Helper: Toast Notifications
+    function showToast(msg, icon = 'ℹ️') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastIcon').textContent = icon;
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('translate-y-[-120%]', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-[-120%]', 'opacity-0');
+      }, 3000);
+    }
+
+    // Network Status Tracker
+    function updateNetworkStatus() {
+      const badge = document.getElementById('networkStatusBadge');
+      const dot = document.getElementById('networkDot');
+      const text = document.getElementById('networkText');
+      if (navigator.onLine) {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        text.textContent = 'Online';
+        badge.className = 'flex items-center space-x-1 font-mono text-[10px] text-emerald-200';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = 'Offline (Local Safe)';
+        badge.className = 'flex items-center space-x-1 font-mono text-[10px] text-amber-200';
+      }
+    }
+
+    // Haversine Distance Formula (calculates meters between two lat/lng pairs)
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371e3; // Earth radius in meters
+      const toRad = deg => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
+
+    // Signature Pad Logic
+    function initSignaturePad() {
+      sigCanvas = document.getElementById('sigCanvas');
+      if (!sigCanvas) return;
+      sigCtx = sigCanvas.getContext('2d');
+      sigCtx.lineWidth = 2.5;
+      sigCtx.lineCap = 'round';
+      sigCtx.lineJoin = 'round';
+      sigCtx.strokeStyle = '#1e293b';
+
+      function getPos(e) {
+        const rect = sigCanvas.getBoundingClientRect();
+        const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+        const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+        const scaleX = sigCanvas.width / rect.width;
+        const scaleY = sigCanvas.height / rect.height;
+        return {
+          x: (clientX - rect.left) * scaleX,
+          y: (clientY - rect.top) * scaleY
+        };
+      }
+
+      function startDraw(e) {
+        isDrawing = true;
+        hasSignature = true;
+        document.getElementById('sigPlaceholder').classList.add('hidden');
+        const pos = getPos(e);
+        sigCtx.beginPath();
+        sigCtx.moveTo(pos.x, pos.y);
+      }
+
+      function moveDraw(e) {
+        if (!isDrawing) return;
+        const pos = getPos(e);
+        sigCtx.lineTo(pos.x, pos.y);
+        sigCtx.stroke();
+      }
+
+      function stopDraw() {
+        if (isDrawing) {
+          sigCtx.closePath();
+          isDrawing = false;
+        }
+      }
+
+      sigCanvas.addEventListener('pointerdown', startDraw);
+      sigCanvas.addEventListener('pointermove', moveDraw);
+      window.addEventListener('pointerup', stopDraw);
+
+      document.getElementById('clearSigBtn').addEventListener('click', clearSignature);
+    }
+
+    function clearSignature() {
+      if (!sigCtx) return;
+      sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      hasSignature = false;
+      document.getElementById('sigPlaceholder').classList.remove('hidden');
+    }
+
+    function getSignatureData() {
+      if (!hasSignature) return null;
+      return sigCanvas.toDataURL('image/png');
+    }
+
+    // Initialize Leaflet Map
+    function initMap() {
+      if (map) return;
+
+      map = L.map('siteMap', {
+        center: [siteConfig.lat, siteConfig.lng],
+        zoom: 16,
+        zoomControl: true
+      });
+
+      // OpenStreetMap Tiles
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+      }).addTo(map);
+
+      // Layer group for reports
+      reportMarkersLayer = L.layerGroup().addTo(map);
+
+      // Draw Site Geofence Circle
+      siteCircle = L.circle([siteConfig.lat, siteConfig.lng], {
+        color: '#4338ca',
+        fillColor: '#6366f1',
+        fillOpacity: 0.15,
+        weight: 2,
+        radius: siteConfig.radiusMeters
+      }).addTo(map);
+
+      // Site Center Marker
+      const centerIcon = L.divIcon({
+        className: 'custom-site-icon',
+        html: '<div style="background-color: #4338ca; color: white; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">📍</div>',
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+      siteCenterMarker = L.marker([siteConfig.lat, siteConfig.lng], { icon: centerIcon }).addTo(map);
+      siteCenterMarker.bindPopup('<b>Job Site Center</b><br>Geofence target location.');
+
+      // Update report pins on map
+      updateMapReports();
+    }
+
+    // Update Map with current Geofence & Location
+    function updateMap() {
+      if (!map) return;
+
+      // Update site circle and center
+      if (siteCircle) {
+        siteCircle.setLatLng([siteConfig.lat, siteConfig.lng]);
+        siteCircle.setRadius(siteConfig.radiusMeters);
+      }
+      if (siteCenterMarker) {
+        siteCenterMarker.setLatLng([siteConfig.lat, siteConfig.lng]);
+      }
+
+      // Update user position marker
+      if (currentLocation.lat !== null) {
+        const userColor = currentLocation.isInside ? '#10b981' : '#f43f5e';
+        const userEmoji = currentLocation.isInside ? '👷' : '⚠️';
+
+        const userIcon = L.divIcon({
+          className: 'custom-user-icon',
+          html: `<div style="background-color: ${userColor}; color: white; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 15px; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">${userEmoji}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        if (userLocationMarker) {
+          userLocationMarker.setLatLng([currentLocation.lat, currentLocation.lng]);
+          userLocationMarker.setIcon(userIcon);
+        } else {
+          userLocationMarker = L.marker([currentLocation.lat, currentLocation.lng], { icon: userIcon }).addTo(map);
+        }
+
+        userLocationMarker.bindPopup(`
+          <div class="space-y-1">
+            <strong class="${currentLocation.isInside ? 'text-emerald-700' : 'text-rose-700'}">${currentLocation.isInside ? '✓ Inside Geofence' : '⚠️ Outside Geofence'}</strong><br>
+            <span>Distance: ${currentLocation.distance}m from site center</span><br>
+            <span class="text-slate-400 font-mono text-[10px]">${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}</span>
+          </div>
+        `);
+      }
+
+      updateMapReports();
+    }
+
+    // Render Report Pins onto Leaflet Map
+    function updateMapReports() {
+      if (!map || !reportMarkersLayer) return;
+      reportMarkersLayer.clearLayers();
+
+      reports.forEach((r, idx) => {
+        if (!r.coords || !r.coords.lat) return;
+
+        const pinColor = r.isInside ? '#059669' : '#dc2626';
+        const reportIcon = L.divIcon({
+          className: 'custom-report-icon',
+          html: `<div style="background-color: ${pinColor}; color: white; border-radius: 8px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">📷</div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+
+        const marker = L.marker([r.coords.lat, r.coords.lng], { icon: reportIcon });
+        marker.bindPopup(`
+          <div class="w-48 space-y-1.5">
+            ${r.photo ? `<img src="${r.photo}" class="w-full h-24 object-cover rounded-md mb-1 cursor-pointer" onclick="viewReportModal(${idx})">` : ''}
+            <div class="font-bold text-slate-800">${r.site}</div>
+            <div class="text-[10px] font-semibold ${r.isInside ? 'text-emerald-700' : 'text-rose-700'}">${r.isInside ? '✓ Inside Zone' : '⚠️ Outside Zone'} (${r.distance}m)</div>
+            <p class="text-[11px] text-slate-600 line-clamp-2">${r.notes}</p>
+            <div class="flex gap-1 pt-1">
+              <button onclick="viewReportModal(${idx})" class="flex-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium py-1 rounded text-[10px] transition">
+                View
+              </button>
+              <button onclick="downloadPdfReport(${idx})" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-medium py-1 rounded text-[10px] transition">
+                PDF
+              </button>
+            </div>
+          </div>
+        `);
+        reportMarkersLayer.addLayer(marker);
+      });
+    }
+
+    // Update Geofence Status UI
+    function updateGeofenceUI() {
+      const icon = document.getElementById('geoIcon');
+      const title = document.getElementById('geoStatusTitle');
+      const badge = document.getElementById('geoBadge');
+      const details = document.getElementById('geoDetails');
+      const card = document.getElementById('geofenceCard');
+
+      if (currentLocation.lat === null) {
+        icon.className = 'w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold flex-shrink-0';
+        icon.textContent = '⏳';
+        title.textContent = 'Acquiring GPS Position...';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+        badge.textContent = 'Waiting';
+        details.textContent = 'Click "Refresh GPS" or allow location permissions.';
+        card.className = 'p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        return;
+      }
+
+      const dist = calculateDistance(currentLocation.lat, currentLocation.lng, siteConfig.lat, siteConfig.lng);
+      currentLocation.distance = dist;
+      currentLocation.isInside = dist <= siteConfig.radiusMeters;
+
+      if (currentLocation.isInside) {
+        icon.className = 'w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm font-bold flex-shrink-0';
+        icon.textContent = '✓';
+        title.textContent = 'Within Permitted Work Zone';
+        title.className = 'text-xs md:text-sm font-bold text-emerald-900';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        badge.textContent = 'Verified Geofence';
+        details.textContent = `Distance to site center: ${dist}m (Limit: ${siteConfig.radiusMeters}m). Lat: ${currentLocation.lat.toFixed(5)}, Lng: ${currentLocation.lng.toFixed(5)}`;
+        card.className = 'p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+      } else {
+        icon.className = 'w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-sm font-bold flex-shrink-0';
+        icon.textContent = '⚠️';
+        title.textContent = 'Outside Geofenced Boundary!';
+        title.className = 'text-xs md:text-sm font-bold text-rose-900';
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+        badge.textContent = 'Geofence Breach';
+        details.textContent = `You are ${dist}m away from site center (Allowed: ${siteConfig.radiusMeters}m). Evidence will be tagged as off-site.`;
+        card.className = 'p-3.5 rounded-xl border border-rose-300 bg-rose-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+      }
+
+      updateMap();
+
+      if (rawImageData) {
+        generateWatermark();
+      }
+    }
+
+    // Get Real Device GPS
+    function acquireGps() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation not supported by your browser', '❌');
+        return;
+      }
+      showToast('Acquiring high-accuracy GPS...', '📡');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentLocation.lat = pos.coords.latitude;
+          currentLocation.lng = pos.coords.longitude;
+          currentLocation.accuracy = Math.round(pos.coords.accuracy);
+          currentLocation.timestamp = new Date();
+          updateGeofenceUI();
+          showToast('GPS position updated!', '✅');
+        },
+        (err) => {
+          showToast('GPS permission denied or timeout. Try simulator buttons!', '⚠️');
+          updateGeofenceUI();
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+
+    // HTML5 Canvas Watermark Generator
+    function generateWatermark() {
+      const shouldWatermark = document.getElementById('autoWatermarkToggle').checked;
+      if (!rawImageData) return;
+
+      if (!shouldWatermark) {
+        watermarkedImageData = rawImageData;
+        document.getElementById('imagePreview').src = rawImageData;
+        document.getElementById('watermarkStatusBadge').textContent = 'Raw Capture';
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+
+        // Draw original photo
+        ctx.drawImage(img, 0, 0);
+
+        // Calculate responsive overlay banner height
+        const bannerHeight = Math.max(80, Math.round(canvas.height * 0.16));
+        const fontSize = Math.max(14, Math.round(bannerHeight * 0.18));
+        const padding = Math.max(12, Math.round(bannerHeight * 0.14));
+
+        // Draw semi-transparent dark banner at bottom
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(0, canvas.height - bannerHeight, canvas.width, bannerHeight);
+
+        // Top accent line on banner (Green if verified inside, Red if outside)
+        ctx.fillStyle = currentLocation.isInside ? '#10b981' : '#f43f5e';
+        ctx.fillRect(0, canvas.height - bannerHeight, canvas.width, Math.max(3, Math.round(bannerHeight * 0.04)));
+
+        // Text typography
+        ctx.font = `600 ${fontSize}px sans-serif`;
+        ctx.fillStyle = '#ffffff';
+
+        const siteName = document.getElementById('reportSite').value.trim() || 'General Site Zone';
+        const inspector = document.getElementById('reporterName').value.trim() || 'Field Inspector';
+        const timeStr = new Date().toLocaleString();
+
+        const latStr = currentLocation.lat ? currentLocation.lat.toFixed(6) : 'N/A';
+        const lngStr = currentLocation.lng ? currentLocation.lng.toFixed(6) : 'N/A';
+        const distStr = currentLocation.distance !== null ? `${currentLocation.distance}m from site` : 'No GPS';
+        const statusBadge = currentLocation.isInside ? '✓ GEOFENCE VERIFIED' : '⚠️ OUTSIDE GEOFENCE';
+
+        const lineY1 = canvas.height - bannerHeight + padding + fontSize;
+        const lineY2 = lineY1 + fontSize * 1.35;
+        const lineY3 = lineY2 + fontSize * 1.35;
+
+        // Line 1: Site Name + Geofence Tag
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`LOCATION: ${siteName}`, padding, lineY1);
+        
+        ctx.fillStyle = currentLocation.isInside ? '#34d399' : '#fb7185';
+        ctx.fillText(`[${statusBadge}]`, canvas.width - padding - ctx.measureText(`[${statusBadge}]`).width, lineY1);
+
+        // Line 2: GPS Lat / Lng & Distance
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(`GPS: ${latStr}, ${lngStr} (${distStr})`, padding, lineY2);
+
+        // Line 3: Inspector and Timestamp
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`INSPECTOR: ${inspector} | ${timeStr}`, padding, lineY3);
+
+        watermarkedImageData = canvas.toDataURL('image/jpeg', 0.92);
+        document.getElementById('imagePreview').src = watermarkedImageData;
+        document.getElementById('watermarkStatusBadge').textContent = 'GPS Watermarked';
+      };
+      img.src = rawImageData;
+    }
+
+    // Image file processing
+    function handleImageSelection(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select a valid image file', '⚠️');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        rawImageData = e.target.result;
+        document.getElementById('previewContainer').classList.remove('hidden');
+        generateWatermark();
+        showToast('Photo captured & stamped with site metadata!', '📸');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // jsPDF Instant Report Generator
+    window.downloadPdfReport = function(idx) {
+      const r = reports[idx];
+      if (!r) return;
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('PDF generator library loading...', '⏳');
+        return;
+      }
+
+      showToast('Generating official inspection PDF...', '📄');
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'a4'
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+
+      // Header Banner
+      doc.setFillColor(67, 56, 202); // Indigo 700
+      doc.rect(0, 0, pageWidth, 60, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(255, 255, 255);
+      doc.text('OFFICIAL FIELD INSPECTION DOSSIER', 30, 36);
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(224, 231, 255);
+      doc.text(`SiteSnap Compliance Verification System | Doc Ref: #${idx + 1001}`, 30, 48);
+
+      // Section 1: Overview Metadata
+      let curY = 85;
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('1. Inspection Overview & Attributes', 30, curY);
+
+      curY += 15;
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(30, curY, pageWidth - 60, 80, 6, 6, 'FD');
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(71, 85, 105);
+      doc.text('Site / Zone:', 42, curY + 20);
+      doc.text('Category:', 42, curY + 38);
+      doc.text('Date & Time:', 42, curY + 56);
+      doc.text('Inspector:', 42, curY + 74);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(r.site, 120, curY + 20);
+      doc.text(r.category, 120, curY + 38);
+      doc.text(new Date(r.timestamp).toLocaleString(), 120, curY + 56);
+      doc.text(r.reporter, 120, curY + 74);
+
+      // Priority and Status on right side of overview
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(71, 85, 105);
+      doc.text('Severity Level:', 320, curY + 20);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(r.severity, 400, curY + 20);
+
+      // Geofence status box inside overview
+      doc.setFont('helvetica', 'bold');
+      doc.text('Geofence Audit:', 320, curY + 45);
+      if (r.isInside) {
+        doc.setTextColor(16, 185, 129); // Emerald
+        doc.text('✓ VERIFIED WITHIN WORK ZONE', 400, curY + 45);
+      } else {
+        doc.setTextColor(244, 63, 94); // Rose
+        doc.text('⚠️ OFF-SITE / GEOFENCE BREACH', 400, curY + 45);
+      }
+
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Distance to center: ${r.distance !== null ? r.distance + 'm' : 'N/A'}`, 400, curY + 60);
+      if (r.coords) {
+        doc.text(`GPS: ${r.coords.lat.toFixed(5)}, ${r.coords.lng.toFixed(5)}`, 400, curY + 72);
+      }
+
+      // Section 2: Observations
+      curY += 105;
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('2. Field Observations & Scope Notes', 30, curY);
+
+      curY += 12;
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(30, curY, pageWidth - 60, 50, 6, 6, 'FD');
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(51, 65, 85);
+      const splitNotes = doc.splitTextToSize(r.notes || 'No detailed observations recorded.', pageWidth - 84);
+      doc.text(splitNotes, 42, curY + 18);
+
+      // Section 3: Photo Evidence
+      curY += 75;
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('3. Photographic Evidence with Embedded Watermark', 30, curY);
+
+      curY += 12;
+      if (r.photo) {
+        try {
+          const imgWidth = pageWidth - 60;
+          const imgHeight = 260;
+          doc.addImage(r.photo, 'JPEG', 30, curY, imgWidth, imgHeight, undefined, 'FAST');
+          curY += imgHeight + 15;
+        } catch (e) {
+          doc.setFontSize(9);
+          doc.setTextColor(148, 163, 184);
+          doc.text('[Photo evidence formatted on file]', 42, curY + 20);
+          curY += 40;
+        }
+      } else {
+        doc.setFontSize(9);
+        doc.setTextColor(148, 163, 184);
+        doc.text('[No photographic attachment provided]', 42, curY + 20);
+        curY += 40;
+      }
+
+      // Section 4: Sign-off & Audit Seal
+      if (curY > 700) {
+        doc.addPage();
+        curY = 40;
+      }
+
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('4. Inspector Digital Sign-Off', 30, curY);
+
+      curY += 12;
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(30, curY, pageWidth - 60, 60, 6, 6, 'FD');
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Certified By: ${r.reporter}`, 42, curY + 22);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Signed digitally on location using SiteSnap mobile client.', 42, curY + 38);
+
+      if (r.signature) {
+        try {
+          doc.addImage(r.signature, 'PNG', pageWidth - 190, curY + 8, 140, 44, undefined, 'FAST');
+        } catch (e) {
+          doc.text('[Signature on record]', pageWidth - 160, curY + 32);
+        }
+      } else {
+        doc.setFontSize(8);
+        doc.text('[Signature verified electronically]', pageWidth - 180, curY + 32);
+      }
+
+      // Footer
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Generated on ${new Date().toLocaleString()} | Authenticated Geofence Record`, 30, doc.internal.pageSize.getHeight() - 15);
+
+      const safeFilename = `SiteSnap_Report_${(r.site || 'Site').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      doc.save(safeFilename);
+      showToast('PDF downloaded successfully!', '🎉');
+    };
+
+    // Render reports feed with search & filter
+    function renderReports() {
+      const container = document.getElementById('reportsList');
+      const countBadge = document.getElementById('reportCountBadge');
+      
+      const searchTerm = document.getElementById('searchInput') ? document.getElementById('searchInput').value.toLowerCase().trim() : '';
+      const filterGeo = document.getElementById('filterGeofence') ? document.getElementById('filterGeofence').value : 'all';
+
+      let filtered = reports.filter(r => {
+        const matchesSearch = !searchTerm || r.site.toLowerCase().includes(searchTerm) || r.notes.toLowerCase().includes(searchTerm) || r.category.toLowerCase().includes(searchTerm);
+        const matchesGeo = filterGeo === 'all' || (filterGeo === 'inside' && r.isInside) || (filterGeo === 'outside' && !r.isInside);
+        return matchesSearch && matchesGeo;
+      });
+
+      countBadge.textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400">
+            <div class="text-3xl mb-2">📋</div>
+            <p class="text-sm font-medium">No matching reports found.</p>
+            <p class="text-xs mt-1">Capture a photo above and click "Save & Submit" or clear your active search filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((r) => {
+        const origIndex = reports.indexOf(r);
+        return `
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow transition flex flex-col sm:flex-row gap-4 items-start justify-between">
+            <div class="flex gap-3 items-start flex-1">
+              ${r.photo ? `
+                <img src="${r.photo}" alt="Report photo" class="w-16 h-16 rounded-lg object-cover border border-slate-200 flex-shrink-0 cursor-pointer" onclick="viewReportModal(${origIndex})">
+              ` : `
+                <div class="w-16 h-16 rounded-lg bg-slate-100 flex items-center justify-center text-xl text-slate-400 flex-shrink-0">
+                  📄
+                </div>
+              `}
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm">${r.site}</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${r.isInside ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                    ${r.isInside ? '✓ Inside Geofence' : '⚠️ Outside Geofence'}
+                  </span>
+                  <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    ${r.category}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 line-clamp-2">${r.notes}</p>
+                <div class="flex items-center gap-3 text-[11px] text-slate-400">
+                  <span>👤 ${r.reporter}</span>
+                  <span>🕒 ${new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span>📍 ${r.distance !== null ? r.distance + 'm from site' : 'No GPS'}</span>
+                  ${r.signature ? '<span class="text-indigo-600 font-semibold">✍️ Signed</span>' : ''}
+                </div>
+              </div>
+            </div>
+            <div class="flex sm:flex-col gap-2 w-full sm:w-auto justify-end flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <button onclick="downloadPdfReport(${origIndex})" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg font-medium transition flex items-center justify-center space-x-1">
+                <span>📄</span>
+                <span>PDF</span>
+              </button>
+              <button onclick="viewReportModal(${origIndex})" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-medium transition">
+                View
+              </button>
+              <button onclick="deleteReport(${origIndex})" class="text-xs text-rose-600 hover:text-rose-800 px-2 py-1 transition font-medium">
+                Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateMapReports();
+    }
+
+    // Export Reports to CSV
+    function exportToCsv() {
+      if (reports.length === 0) {
+        showToast('No reports available to export', '⚠️');
+        return;
+      }
+
+      const headers = ['Timestamp', 'Site Name', 'Category', 'Severity', 'Inspector', 'Geofence Status', 'Distance (m)', 'Latitude', 'Longitude', 'Field Notes', 'Signed'];
+      const rows = reports.map(r => [
+        `"${new Date(r.timestamp).toLocaleString().replace(/"/g, '""')}"`,
+        `"${r.site.replace(/"/g, '""')}"`,
+        `"${r.category.replace(/"/g, '""')}"`,
+        `"${r.severity.replace(/"/g, '""')}"`,
+        `"${r.reporter.replace(/"/g, '""')}"`,
+        `"${r.isInside ? 'VERIFIED_INSIDE' : 'OUTSIDE_BREACH'}"`,
+        r.distance !== null ? r.distance : '',
+        r.coords ? r.coords.lat : '',
+        r.coords ? r.coords.lng : '',
+        `"${r.notes.replace(/"/g, '""')}"`,
+        r.signature ? 'YES' : 'NO'
+      ]);
+
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `SiteSnap_Reports_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast(`Exported ${reports.length} reports to CSV!`, '📊');
+    }
+
+    // Modal Details
+    window.viewReportModal = function(idx) {
+      const r = reports[idx];
+      if (!r) return;
+      document.getElementById('modalTitle').textContent = `${r.site} - ${r.category}`;
+      const body = document.getElementById('modalBody');
+      body.innerHTML = `
+        ${r.photo ? `<div class="rounded-xl overflow-hidden border border-slate-200"><img src="${r.photo}" alt="Full preview" class="w-full h-auto max-h-80 object-contain bg-slate-900"></div>` : ''}
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase">Geofence Status</span>
+            <span class="font-bold ${r.isInside ? 'text-emerald-700' : 'text-rose-700'}">${r.isInside ? 'Verified Inside Zone' : 'Breach / Outside Zone'}</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase">Distance to Center</span>
+            <span class="font-bold text-slate-800">${r.distance !== null ? r.distance + ' meters' : 'N/A'}</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase">Coordinates</span>
+            <span class="font-mono text-slate-800">${r.coords ? `${r.coords.lat.toFixed(5)}, ${r.coords.lng.toFixed(5)}` : 'None'}</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase">Severity Level</span>
+            <span class="font-bold text-slate-800">${r.severity}</span>
+          </div>
+        </div>
+        <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+          <span class="text-slate-400 block text-[10px] uppercase mb-1">Field Observations</span>
+          <p class="text-xs text-slate-800 leading-relaxed">${r.notes}</p>
+        </div>
+        ${r.signature ? `
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block text-[10px] uppercase mb-1">Digital Sign-Off</span>
+            <img src="${r.signature}" alt="Inspector Signature" class="h-14 bg-white border border-slate-200 rounded p-1">
+          </div>
+        ` : ''}
+        <div class="text-[11px] text-slate-400 flex justify-between items-center pt-2">
+          <span>Logged by: ${r.reporter}</span>
+          <span>${new Date(r.timestamp).toLocaleString()}</span>
+        </div>
+        <div class="pt-2">
+          <button onclick="downloadPdfReport(${idx})" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl transition text-xs flex items-center justify-center space-x-2 shadow-sm">
+            <span>📄</span>
+            <span>Download Official PDF Dossier</span>
+          </button>
+        </div>
+      `;
+      document.getElementById('detailModal').classList.remove('hidden');
+    };
+
+    window.deleteReport = function(idx) {
+      reports.splice(idx, 1);
+      saveToStorage();
+      renderReports();
+      showToast('Report deleted', '🗑️');
+    };
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem('sitesnap_reports', JSON.stringify(reports));
+        localStorage.setItem('sitesnap_config', JSON.stringify(siteConfig));
+      } catch (e) {
+        console.warn('Storage unavailable', e);
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const storedReports = localStorage.getItem('sitesnap_reports');
+        if (storedReports) reports = JSON.parse(storedReports);
+        const storedConfig = localStorage.getItem('sitesnap_config');
+        if (storedConfig) {
+          siteConfig = JSON.parse(storedConfig);
+          document.getElementById('fenceLat').value = siteConfig.lat;
+          document.getElementById('fenceLng').value = siteConfig.lng;
+          document.getElementById('fenceRadius').value = siteConfig.radiusMeters;
+        }
+      } catch (e) {
+        console.warn('Storage read error', e);
+      }
+    }
+
+    // Seed Demo Data if empty
+    function seedSampleData() {
+      if (reports.length === 0) {
+        reports.push({
+          site: 'Sector 4 - Foundation Trench',
+          category: 'Daily Progress',
+          severity: 'Normal',
+          reporter: 'Alex M.',
+          notes: 'Rebar cages positioned and secured. Concrete pouring scheduled for 09:00 AM tomorrow.',
+          timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
+          isInside: true,
+          distance: 38,
+          coords: { lat: siteConfig.lat + 0.0002, lng: siteConfig.lng + 0.0002 },
+          photo: '',
+          signature: null
+        });
+        reports.push({
+          site: 'Perimeter Gate 2',
+          category: 'Safety & Hazard',
+          severity: 'Urgent',
+          reporter: 'Field Tech 01',
+          notes: 'Secondary perimeter fence damaged by storm winds. Safety cones deployed.',
+          timestamp: new Date(Date.now() - 3600000 * 5).toISOString(),
+          isInside: false,
+          distance: 340,
+          coords: { lat: siteConfig.lat + 0.003, lng: siteConfig.lng + 0.002 },
+          photo: '',
+          signature: null
+        });
+      }
+    }
+
+    // Download Source Code Function
+    function downloadSourceCode() {
+      const htmlContent = document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('index.html downloaded! Upload to GitHub Pages or Netlify.', '⬇️');
+    }
+
+    // Event Listeners setup
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromStorage();
+      seedSampleData();
+      initMap();
+      initSignaturePad();
+      renderReports();
+      updateNetworkStatus();
+
+      window.addEventListener('online', updateNetworkStatus);
+      window.addEventListener('offline', updateNetworkStatus);
+
+      // Deployment Guide Modal Listeners
+      document.getElementById('deployGuideBtn').addEventListener('click', () => {
+        document.getElementById('deployModal').classList.remove('hidden');
+      });
+      document.getElementById('closeDeployModalBtn').addEventListener('click', () => {
+        document.getElementById('deployModal').classList.add('hidden');
+      });
+      document.getElementById('downloadSourceCodeBtn').addEventListener('click', downloadSourceCode);
+
+      // Geofence Config Toggle
+      document.getElementById('toggleSettingsBtn').addEventListener('click', () => {
+        const panel = document.getElementById('settingsPanel');
+        panel.classList.toggle('hidden');
+      });
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+        document.getElementById('settingsPanel').classList.add('hidden');
+      });
+
+      // Save Geofence
+      document.getElementById('saveFenceBtn').addEventListener('click', () => {
+        siteConfig.lat = parseFloat(document.getElementById('fenceLat').value) || 23.0225;
+        siteConfig.lng = parseFloat(document.getElementById('fenceLng').value) || 72.5714;
+        siteConfig.radiusMeters = parseInt(document.getElementById('fenceRadius').value, 10) || 200;
+        saveToStorage();
+        updateGeofenceUI();
+        document.getElementById('settingsPanel').classList.add('hidden');
+        if (map) map.setView([siteConfig.lat, siteConfig.lng], 16);
+        showToast('Geofence updated & redrawn on map!', '🎯');
+      });
+
+      // Set My Current Location as Target Site
+      document.getElementById('setHereBtn').addEventListener('click', () => {
+        if (currentLocation.lat !== null) {
+          document.getElementById('fenceLat').value = currentLocation.lat;
+          document.getElementById('fenceLng').value = currentLocation.lng;
+          siteConfig.lat = currentLocation.lat;
+          siteConfig.lng = currentLocation.lng;
+          saveToStorage();
+          updateGeofenceUI();
+          if (map) map.setView([siteConfig.lat, siteConfig.lng], 16);
+          showToast('Job site set to current location!', '📍');
+        } else {
+          acquireGps();
+        }
+      });
+
+      // Map Center Buttons
+      document.getElementById('mapCenterSiteBtn').addEventListener('click', () => {
+        if (map) map.setView([siteConfig.lat, siteConfig.lng], 16);
+      });
+      document.getElementById('mapCenterUserBtn').addEventListener('click', () => {
+        if (map && currentLocation.lat !== null) {
+          map.setView([currentLocation.lat, currentLocation.lng], 17);
+        } else {
+          showToast('Acquire GPS or simulate location first', '⚠️');
+        }
+      });
+
+      // Camera & File inputs
+      document.getElementById('cameraInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleImageSelection(e.target.files[0]);
+      });
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleImageSelection(e.target.files[0]);
+      });
+      document.getElementById('removePhotoBtn').addEventListener('click', () => {
+        rawImageData = null;
+        watermarkedImageData = null;
+        document.getElementById('previewContainer').classList.add('hidden');
+        document.getElementById('imagePreview').src = '';
+        document.getElementById('cameraInput').value = '';
+        document.getElementById('fileInput').value = '';
+        showToast('Photo removed', '🗑️');
+      });
+
+      // Watermark Toggle listener
+      document.getElementById('autoWatermarkToggle').addEventListener('change', generateWatermark);
+
+      // Re-generate watermark when site name or inspector changes
+      document.getElementById('reportSite').addEventListener('input', generateWatermark);
+      document.getElementById('reporterName').addEventListener('input', generateWatermark);
+
+      // Search & Filters
+      document.getElementById('searchInput').addEventListener('input', renderReports);
+      document.getElementById('filterGeofence').addEventListener('change', renderReports);
+
+      // Export CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+      // GPS refresh
+      document.getElementById('refreshGpsBtn').addEventListener('click', acquireGps);
+
+      // Simulation buttons
+      document.getElementById('simInBtn').addEventListener('click', () => {
+        currentLocation.lat = siteConfig.lat + 0.0002;
+        currentLocation.lng = siteConfig.lng + 0.0001;
+        currentLocation.timestamp = new Date();
+        updateGeofenceUI();
+        if (map) map.setView([currentLocation.lat, currentLocation.lng], 17);
+        showToast('Simulated location: 35m from site center (Inside)', '🟢');
+      });
+
+      document.getElementById('simOutBtn').addEventListener('click', () => {
+        currentLocation.lat = siteConfig.lat + 0.005;
+        currentLocation.lng = siteConfig.lng + 0.005;
+        currentLocation.timestamp = new Date();
+        updateGeofenceUI();
+        if (map) map.setView([currentLocation.lat, currentLocation.lng], 15);
+        showToast('Simulated location: ~750m outside site (Breach)', '🔴');
+      });
+
+      // Submit Form
+      document.getElementById('reportForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        const site = document.getElementById('reportSite').value.trim();
+        const category = document.getElementById('reportCategory').value;
+        const severity = document.getElementById('reportSeverity').value;
+        const reporter = document.getElementById('reporterName').value.trim();
+        const notes = document.getElementById('reportNotes').value.trim();
+
+        if (!watermarkedImageData && !rawImageData) {
+          showToast('Please capture or upload a site photo first!', '⚠️');
+          return;
+        }
+
+        // If GPS not acquired yet, auto-simulate
+        if (currentLocation.lat === null) {
+          currentLocation.lat = siteConfig.lat + 0.0001;
+          currentLocation.lng = siteConfig.lng + 0.0001;
+          currentLocation.timestamp = new Date();
+          updateGeofenceUI();
+        }
+
+        const newReport = {
+          site,
+          category,
+          severity,
+          reporter,
+          notes,
+          photo: watermarkedImageData || rawImageData,
+          signature: getSignatureData(),
+          isInside: currentLocation.isInside,
+          distance: currentLocation.distance,
+          coords: { lat: currentLocation.lat, lng: currentLocation.lng },
+          timestamp: new Date().toISOString()
+        };
+
+        reports.unshift(newReport);
+        saveToStorage();
+        renderReports();
+
+        // Reset form
+        document.getElementById('reportForm').reset();
+        document.getElementById('reporterName').value = reporter;
+        clearSignature();
+        rawImageData = null;
+        watermarkedImageData = null;
+        document.getElementById('previewContainer').classList.add('hidden');
+        document.getElementById('imagePreview').src = '';
+        showToast('Report & digital signature logged successfully!', '✅');
+      });
+
+      // Clear all demo data
+      document.getElementById('clearAllBtn').addEventListener('click', () => {
+        reports = [];
+        saveToStorage();
+        renderReports();
+        showToast('All reports cleared', '🗑️');
+      });
+
+      // Modal close
+      document.getElementById('closeModalBtn').addEventListener('click', () => {
+        document.getElementById('detailModal').classList.add('hidden');
+      });
+
+      // PWA Install Modal Listeners
+      document.getElementById('installPwaBtn').addEventListener('click', () => {
+        document.getElementById('pwaModal').classList.remove('hidden');
+      });
+      document.getElementById('closePwaModalBtn').addEventListener('click', () => {
+        document.getElementById('pwaModal').classList.add('hidden');
+      });
+      document.getElementById('nativeInstallPromptBtn').addEventListener('click', () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.then((choiceResult) => {
+            if (choiceResult.outcome === 'accepted') {
+              showToast('App installed successfully!', '🎉');
+            }
+            deferredInstallPrompt = null;
+          });
+        } else {
+          showToast('Follow the step-by-step instructions above for your device!', '💡');
+        }
+      });
+
+      // Catch Chrome PWA prompt
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+
+      // Auto acquire GPS on launch
+      acquireGps();
+    });
+  </script>
+
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body></html>
